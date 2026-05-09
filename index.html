@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>삼지창 던지기 & 회피 게임</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #1a1a2e; /* 기본 배경 */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 목숨 컨테이너 */
+        #lives-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            display: flex;
+            gap: 15px;
+            z-index: 20;
+        }
+
+        .life-icon {
+            width: 50px;
+            height: 50px;
+            object-fit: contain;
+            filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.5));
+        }
+
+        /* 라운드 정보 */
+        #round-info {
+            position: absolute;
+            top: 20px;
+            right: 200px;
+            color: #fff;
+            font-size: 32px;
+            font-weight: bold;
+            z-index: 20;
+            text-shadow: 0 0 15px rgba(0, 255, 255, 0.8);
+        }
+
+        /* 남은 적 수 정보 */
+        #enemy-info {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            color: #fff;
+            font-size: 32px;
+            font-weight: bold;
+            z-index: 20;
+            text-shadow: 0 0 15px rgba(255, 100, 100, 0.8);
+        }
+
+        /* 적 캐릭터 */
+        .enemy {
+            position: absolute;
+            width: 120px;
+            height: auto;
+            z-index: 3;
+            transition: left 0.6s ease-in-out, top 0.6s ease-in-out; /* 속도 절반 반영된 자연스러운 지속 이동 */
+        }
+
+        /* 경고 이미지 */
+        #warning-screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 100;
+            display: none;
+            width: 300px;
+            height: auto;
+            animation: warning-flash 0.3s infinite alternate;
+        }
+
+        @keyframes warning-flash {
+            from { filter: drop-shadow(0 0 10px red); transform: translate(-50%, -50%) scale(1); }
+            to { filter: drop-shadow(0 0 30px red); transform: translate(-50%, -50%) scale(1.1); }
+        }
+
+        /* 게임 오버 문구 */
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: red;
+            font-size: 80px;
+            font-weight: bold;
+            display: none;
+            z-index: 200;
+            text-shadow: 0 0 20px black;
+            text-align: center;
+        }
+
+        /* 게임 클리어 문구 */
+        #game-clear {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #4CAF50;
+            font-size: 80px;
+            font-weight: bold;
+            display: none;
+            z-index: 200;
+            text-shadow: 0 0 20px black;
+            text-transform: uppercase;
+            text-align: center;
+        }
+
+        /* 삼지창 */
+        #trident {
+            position: absolute;
+            width: 250px;
+            max-width: 80vw;
+            height: auto;
+            transform-origin: center center;
+            cursor: crosshair;
+            filter: drop-shadow(0px 0px 10px rgba(0,255,255,0.3));
+            z-index: 5;
+        }
+
+        /* 도움말 텍스트 */
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.7);
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 20px;
+            border-radius: 8px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* 궤적 선 및 텍스트 */
+        #trajectory-svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 2;
+            display: none;
+        }
+
+        #trajectory-line {
+            stroke: rgba(0, 255, 255, 0.8);
+            stroke-width: 4;
+            stroke-dasharray: 10, 15;
+            animation: dash-animation 0.5s linear infinite;
+        }
+
+        @keyframes dash-animation {
+            to { stroke-dashoffset: -25; }
+        }
+
+        #aim-info {
+            position: absolute;
+            color: #00ffff;
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid #00ffff;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 14px;
+            font-weight: bold;
+            pointer-events: none;
+            z-index: 10;
+            display: none;
+            text-shadow: 0 0 5px rgba(0,255,255,0.5);
+        }
+
+        /* 회피 성공 메시지 */
+        #dodge-msg {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #00ff00;
+            font-size: 40px;
+            font-weight: bold;
+            opacity: 0;
+            z-index: 150;
+            pointer-events: none;
+            transition: opacity 0.5s;
+        }
+
+        /* 프로필 카드 */
+        #profile-card {
+            position: absolute;
+            top: -100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(220, 255, 200, 0.95); /* 연한 연두색 */
+            border: 2px solid #8bc34a; /* 진한 연두색 테두리 */
+            box-shadow: 0 0 20px rgba(139, 195, 74, 0.5);
+            border-radius: 15px;
+            padding: 50px 40px; /* 위아래 간격을 늘려 세로 길이를 확장 */
+            display: flex;
+            align-items: center;
+            gap: 40px;
+            z-index: 300;
+            transition: top 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            color: #333; /* 글자는 가독성을 위해 어둡게 */
+            width: auto;
+            min-width: 500px;
+            min-height: 250px;
+        }
+
+        #profile-card.show {
+            top: 25%;
+        }
+
+        #profile-image {
+            width: 150px;
+            height: 150px;
+            border-radius: 50%;
+            border: 3px solid #8bc34a;
+            object-fit: cover;
+            box-shadow: 0 0 15px rgba(139, 195, 74, 0.6);
+        }
+
+        #profile-info {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            font-size: 20px;
+        }
+
+        .info-row {
+            display: flex;
+            align-items: center;
+        }
+
+        .info-label {
+            color: #4caf50; /* 라벨도 진한 초록색으로 변경 */
+            font-weight: bold;
+            width: 110px;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <!-- 목숨 및 라운드, 적 정보 -->
+        <div id="lives-container"></div>
+        <div id="round-info">ROUND 1 / 5</div>
+        <div id="enemy-info">남은 적: 4</div>
+
+        <!-- 게임 결과 창 -->
+        <div id="game-over">
+            GAME OVER<br>
+            <span style="font-size: 24px; color: white;">엔터(Enter)키를 누르면 재시작합니다</span>
+        </div>
+        <div id="game-clear">
+            GAME CLEAR!<br>
+            <span style="font-size: 24px; color: white;">엔터(Enter)키를 누르면 재시작합니다</span>
+        </div>
+        <div id="dodge-msg">회피 성공!</div>
+
+        <!-- 프로필 카드 -->
+        <div id="profile-card">
+            <img id="profile-image" src="profile.png" alt="Profile" draggable="false">
+            <div id="profile-info">
+                <div class="info-row"><span class="info-label">Name:</span> Kim do eun</div>
+                <div class="info-row"><span class="info-label">Number:</span> 010-5808-6287</div>
+                <div class="info-row"><span class="info-label">sex:</span> man</div>
+                <div class="info-row"><span class="info-label">Contry:</span> Korea</div>
+                <div class="info-row"><span class="info-label">Birthday:</span> June 20th</div>
+                <div style="margin-top: 20px; font-weight: bold; color: #ff5722; font-size: 26px; text-shadow: 1px 1px 2px rgba(0,0,0,0.1);">
+                    Wellcome your home!
+                </div>
+            </div>
+        </div>
+
+        <!-- 경고 기믹 -->
+        <img id="warning-screen" src="warning.webp" alt="경고" draggable="false">
+
+        <!-- 적들 -->
+        <div id="enemies-container"></div>
+
+        <!-- 궤적 -->
+        <svg id="trajectory-svg">
+            <line id="trajectory-line" x1="0" y1="0" x2="0" y2="0" />
+        </svg>
+        <div id="aim-info">거리: 0m | 방향: 0°</div>
+
+        <!-- 무기 -->
+        <img id="trident" src="1.png" alt="삼지창" draggable="false">
+
+        <div id="instructions">
+            방향 조준 장전(우클릭 길게) 후 발사! / 적 공격 경고알림 시 1.5초 안에 스페이스바 회피!
+        </div>
+    </div>
+
+    <script>
+        const IMG_TRIDENT_START = '1.png';
+        const IMG_LIFE_ICON = '2.png';
+        const IMG_TRIDENT_READY = '3.png';
+        const IMG_ENEMY = 'enemy.webp';
+
+        let currentLives = 3;
+        let currentRound = 1;
+        const MAX_ROUNDS = 5;
+
+        const livesContainer = document.getElementById('lives-container');
+        const roundInfo = document.getElementById('round-info');
+        const enemyInfo = document.getElementById('enemy-info');
+        const trident = document.getElementById('trident');
+        const trajectorySvg = document.getElementById('trajectory-svg');
+        const trajectoryLine = document.getElementById('trajectory-line');
+        const aimInfo = document.getElementById('aim-info');
+        const enemiesContainer = document.getElementById('enemies-container');
+        const warningScreen = document.getElementById('warning-screen');
+        const dodgeMsg = document.getElementById('dodge-msg');
+
+        let isCharging = false;
+        let isThrown = false;
+        let isGameOver = false;
+        let isGameClear = false;
+        
+        let initialX, initialY;
+        let tridentCenterX, tridentCenterY;
+        let enemies = [];
+        let collisionLoop;
+
+        // 1. UI 세팅
+        function initializeLives() {
+            livesContainer.innerHTML = '';
+            for (let i = 0; i < currentLives; i++) {
+                const img = document.createElement('img');
+                img.src = IMG_LIFE_ICON;
+                img.className = 'life-icon';
+                img.alt = 'Life';
+                livesContainer.appendChild(img);
+            }
+        }
+        initializeLives();
+
+        function updateRoundUI() {
+            roundInfo.innerText = `ROUND ${currentRound} / ${MAX_ROUNDS}`;
+        }
+
+        function loseLife() {
+            if (isGameOver || isGameClear) return;
+            
+            if (currentLives > 0) {
+                currentLives--;
+                initializeLives();
+            }
+            if (currentLives <= 0) {
+                isGameOver = true;
+                document.getElementById('game-over').style.display = 'block';
+                setTimeout(() => document.getElementById('profile-card').classList.add('show'), 500);
+            }
+        }
+
+        // 2. 삼지창 초기 위치
+        function setInitialPosition() {
+            let currentWidth = trident.offsetWidth || 250;
+            let currentHeight = trident.offsetHeight || 250;
+            
+            initialX = window.innerWidth - currentWidth + 20; 
+            initialY = window.innerHeight - currentHeight + 50;
+            
+            trident.style.left = initialX + 'px';
+            trident.style.top = initialY + 'px';
+            updateCenter();
+        }
+
+        function updateCenter() {
+            tridentCenterX = initialX + trident.offsetWidth / 2;
+            tridentCenterY = initialY + trident.offsetHeight / 2;
+        }
+
+        trident.onload = () => {
+            if (!isCharging && !isThrown && !isGameClear && !isGameOver) setInitialPosition();
+        };
+        window.addEventListener('resize', () => {
+            if (!isCharging && !isThrown && !isGameClear && !isGameOver) setInitialPosition();
+        });
+        
+        setInitialPosition();
+        window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+
+        // ================= 적 스폰 및 지속 도망 =================
+        function spawnEnemies() {
+            if (isGameOver || isGameClear) return;
+            enemiesContainer.innerHTML = '';
+            enemies = [];
+            let bossIndex = Math.floor(Math.random() * 4); // 0~3 중 하나는 우두머리
+
+            for (let i = 0; i < 4; i++) {
+                let enemy = document.createElement('img');
+                enemy.src = IMG_ENEMY;
+                enemy.className = 'enemy';
+                
+                let rx = 100 + Math.random() * (window.innerWidth - 300);
+                let ry = 100 + Math.random() * (window.innerHeight - 300);
+                enemy.style.left = rx + 'px';
+                enemy.style.top = ry + 'px';
+                
+                let hp = (i === bossIndex) ? 3 : 1; 
+
+                // 3방 맞아야 하는 보스는 좀 더 크고 붉은 광채
+                if (hp === 3) {
+                    enemy.style.width = '200px'; 
+                    enemy.style.filter = 'drop-shadow(0 0 20px red)';
+                }
+
+                enemiesContainer.appendChild(enemy);
+                enemies.push({ el: enemy, baseX: rx, baseY: ry, dead: false, hp: hp, recentlyHit: false });
+            }
+            
+            updateEnemyInfo();
+        }
+        
+        spawnEnemies();
+
+        function updateEnemyInfo() {
+            let aliveCount = enemies.filter(en => !en.dead).length;
+            enemyInfo.innerText = `남은 적: ${aliveCount}`;
+        }
+
+        function scatterEnemies() {
+            enemies.forEach(en => {
+                if (en.dead) return;
+
+                const angle = Math.random() * Math.PI * 2;
+                // 기존보다 거리를 살짝 줄여 화면 내부를 정신없이 누비도록 조정
+                const dist = 300 + Math.random() * 400; 
+                
+                let targetX = en.baseX + Math.cos(angle) * dist;
+                let targetY = en.baseY + Math.sin(angle) * dist;
+
+                // 제한 화면 밖 넘지 못하도록
+                const safeMaxX = window.innerWidth - 130; 
+                const safeMaxY = window.innerHeight - 150; 
+                
+                // 화면 경계에 부딪히면 안쪽으로 튕겨 나오도록 보정
+                if (targetX < 10) targetX = 10 + Math.random() * 200;
+                if (targetY < 10) targetY = 10 + Math.random() * 200;
+                if (targetX > safeMaxX) targetX = safeMaxX - Math.random() * 200;
+                if (targetY > safeMaxY) targetY = safeMaxY - Math.random() * 200;
+
+                en.el.style.left = targetX + 'px';
+                en.el.style.top = targetY + 'px';
+
+                en.baseX = targetX;
+                en.baseY = targetY;
+            });
+        }
+
+        // 피코 애니메이션 시간(0.6초)에 맞춰 600ms마다 지속 실행 (계속 움직이게 함)
+        setInterval(() => {
+            if (isGameOver || isGameClear) return;
+            scatterEnemies();
+        }, 600);
+
+
+        // ================= 명중(히트) 판정 및 라운드 처리 =================
+        function checkCollisions() {
+            if (!isThrown) return;
+
+            const tridentRect = trident.getBoundingClientRect();
+            let hitOccurred = false;
+            
+            enemies.forEach(en => {
+                if (en.dead || en.recentlyHit) return;
+                
+                const enemyRect = en.el.getBoundingClientRect();
+                
+                if (tridentRect.left < enemyRect.right &&
+                    tridentRect.right > enemyRect.left &&
+                    tridentRect.top < enemyRect.bottom &&
+                    tridentRect.bottom > enemyRect.top) {
+                    
+                    en.recentlyHit = true; // 투척 1회당 한 번만 타격
+                    en.hp--;
+                    
+                    if(en.hp <= 0) {
+                        en.dead = true;
+                        en.el.style.display = 'none'; 
+                    } else {
+                        // 피가 남았으면 시각적 피드백
+                        en.el.style.opacity = '0.5';
+                        setTimeout(() => en.el.style.opacity = '1', 200);
+                    }
+                    
+                    hitOccurred = true;
+                }
+            });
+
+            if (hitOccurred) {
+                updateEnemyInfo();
+                checkWinCondition();
+            }
+
+            if (isThrown && !isGameClear) {
+                collisionLoop = requestAnimationFrame(checkCollisions);
+            }
+        }
+
+        let isTransitioning = false;
+
+        // 라운드 및 승리 조건 체크
+        function checkWinCondition() {
+            let aliveCount = enemies.filter(en => !en.dead).length;
+            if (aliveCount === 0 && !isGameClear && !isTransitioning) {
+                cancelAnimationFrame(collisionLoop); // 중복 돌파 방지위해 프레임 강제 종료
+                if (currentRound < MAX_ROUNDS) {
+                    isTransitioning = true;
+                    
+                    // 라운드 클리어 텍스트 표시
+                    dodgeMsg.innerText = '라운드 클리어!';
+                    dodgeMsg.style.color = 'yellow';
+                    dodgeMsg.style.opacity = '1';
+
+                    setTimeout(() => {
+                        dodgeMsg.style.opacity = '0';
+                        setTimeout(() => { 
+                            dodgeMsg.innerText = '회피 성공!'; 
+                            dodgeMsg.style.color = '#00ff00';
+                        }, 500);
+
+                        currentRound++;
+                        updateRoundUI();
+                        spawnEnemies(); 
+                        isTransitioning = false;
+                    }, 3000); // 다음 라운드까지 3초 대기
+                } else {
+                    isGameClear = true;
+                    
+                    // 배경을 변경하고 게임 화면 요소들을 지움
+                    document.body.style.backgroundColor = '#87CEEB'; // 맑은 하늘색 배경
+                    document.getElementById('lives-container').style.display = 'none';
+                    document.getElementById('round-info').style.display = 'none';
+                    document.getElementById('enemy-info').style.display = 'none';
+                    document.getElementById('trident').style.display = 'none';
+                    document.getElementById('instructions').style.display = 'none';
+                    document.getElementById('enemies-container').style.display = 'none';
+
+                    document.getElementById('game-clear').style.display = 'block';
+                    setTimeout(() => document.getElementById('profile-card').classList.add('show'), 500);
+                }
+            }
+        }
+
+
+        // ================= 적 공격(총알) 및 경고(회피) =================
+        let isWarningActive = false;
+        let warningTimeout;
+        let currentBullet = null;
+
+        // 5초에 한 번씩 65% 확률로 공격
+        setInterval(() => {
+            if (isGameOver || isGameClear || isTransitioning) return;
+            
+            if (Math.random() < 0.65 && !isWarningActive) {
+                shootBullet();
+            }
+        }, 5000); 
+
+        function shootBullet() {
+            let aliveEnemies = enemies.filter(en => !en.dead);
+            if (aliveEnemies.length === 0) return;
+
+            let shooter = aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)];
+            
+            let bullet = document.createElement('div');
+            bullet.style.position = 'absolute';
+            bullet.style.width = '20px';
+            bullet.style.height = '20px';
+            bullet.style.backgroundColor = '#ff3333';
+            bullet.style.borderRadius = '50%';
+            bullet.style.boxShadow = '0 0 10px #ff0000, 0 0 20px #ff3333';
+            bullet.style.zIndex = '50';
+            bullet.style.pointerEvents = 'none';
+            bullet.style.transition = 'left 1.5s linear, top 1.5s linear';
+            
+            let startX = parseFloat(shooter.el.style.left) + 60; 
+            let startY = parseFloat(shooter.el.style.top) + 60;
+            bullet.style.left = startX + 'px';
+            bullet.style.top = startY + 'px';
+            
+            document.getElementById('game-container').appendChild(bullet);
+            currentBullet = bullet;
+
+            void bullet.offsetWidth;
+            bullet.style.left = (startX + (Math.random() - 0.5) * 1500) + 'px';
+            bullet.style.top = (window.innerHeight + 500) + 'px';
+
+            setTimeout(() => {
+                if (bullet.parentNode) bullet.parentNode.removeChild(bullet);
+            }, 1500);
+
+            triggerWarning();
+        }
+
+        function triggerWarning() {
+            isWarningActive = true;
+            warningScreen.style.display = 'block';
+
+            warningTimeout = setTimeout(() => {
+                if (isWarningActive && !isGameOver && !isGameClear) {
+                    isWarningActive = false;
+                    warningScreen.style.display = 'none';
+                    loseLife(); 
+                }
+            }, 1500);
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && isWarningActive && !isGameOver && !isGameClear) {
+                clearTimeout(warningTimeout);
+                isWarningActive = false;
+                warningScreen.style.display = 'none';
+                
+                // 회피에 성공하면 화면의 총알도 파괴
+                if (currentBullet && currentBullet.parentNode) {
+                    currentBullet.parentNode.removeChild(currentBullet);
+                }
+                
+                dodgeMsg.style.opacity = '1';
+                setTimeout(() => { dodgeMsg.style.opacity = '0'; }, 1000);
+            }
+
+            if (e.code === 'Enter' && (isGameOver || isGameClear)) {
+                location.reload(); 
+            }
+        });
+
+
+        // ================= 삼지창 무기 조작 =================
+        let currentAngle = 0;
+        let currentDistance = 0;
+        let aimDx = 0; let aimDy = 0;
+
+        window.addEventListener('mousedown', (e) => {
+            if (e.button === 2 && !isThrown && !isGameOver && !isGameClear) {
+                isCharging = true;
+                updateCenter();
+
+                trident.src = IMG_TRIDENT_READY;
+                trident.classList.add('charging');
+
+                trajectorySvg.style.display = 'block';
+                aimInfo.style.display = 'block';
+                updateAim(e.clientX, e.clientY);
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (isCharging && !isGameOver && !isGameClear) {
+                updateAim(e.clientX, e.clientY);
+            }
+        });
+
+        function updateAim(mouseX, mouseY) {
+            aimDx = mouseX - tridentCenterX;
+            aimDy = mouseY - tridentCenterY;
+            
+            currentDistance = Math.sqrt(aimDx * aimDx + aimDy * aimDy);
+            let angleRad = Math.atan2(aimDy, aimDx);
+            let angleDeg = angleRad * (180 / Math.PI);
+            currentAngle = angleDeg;
+
+            trajectoryLine.setAttribute('x1', tridentCenterX);
+            trajectoryLine.setAttribute('y1', tridentCenterY);
+            trajectoryLine.setAttribute('x2', mouseX);
+            trajectoryLine.setAttribute('y2', mouseY);
+
+            const displayAngle = Math.round(-angleDeg); 
+            const displayDist = Math.round(currentDistance);
+            aimInfo.innerText = `거리: ${displayDist}m | 방향: ${displayAngle}°`;
+            
+            aimInfo.style.left = (mouseX + 20) + 'px';
+            aimInfo.style.top = (mouseY + 20) + 'px';
+
+            trident.style.transform = `scale(-0.6, 1.3) rotate(${angleDeg}deg)`;
+        }
+
+        window.addEventListener('mouseup', (e) => {
+            if (e.button === 2 && isCharging && !isGameOver && !isGameClear) {
+                isCharging = false;
+                throwTrident();
+            }
+        });
+
+        window.addEventListener('mouseleave', () => {
+            if (isCharging && !isGameOver && !isGameClear) {
+                isCharging = false;
+                throwTrident();
+            }
+        });
+
+        function throwTrident() {
+            if (isThrown) return;
+            isThrown = true;
+
+            // 새롭게 던질 때 모든 적의 피격 면역 초기화 (1번 타격 후 관통되어도 무시용)
+            enemies.forEach(en => en.recentlyHit = false);
+
+            trajectorySvg.style.display = 'none';
+            aimInfo.style.display = 'none';
+
+            let power = currentDistance * 3; 
+            if (power < 1000) power = 1000;
+            
+            const ratioX = aimDx / currentDistance;
+            const ratioY = aimDy / currentDistance;
+            const targetX = initialX + (ratioX * power);
+            const targetY = initialY + (ratioY * power);
+
+            trident.style.transition = 'left 0.5s linear, top 0.5s linear, transform 0.5s linear';
+            trident.style.left = targetX + 'px';
+            trident.style.top = targetY + 'px';
+            trident.style.transform = `scale(-0.6, 1.3) rotate(${currentAngle}deg)`;
+
+            // 날아가는 동안 명중(히트) 판별
+            checkCollisions();
+
+            setTimeout(() => {
+                resetTrident();
+            }, 600);
+        }
+
+        function resetTrident() {
+            isThrown = false;
+            cancelAnimationFrame(collisionLoop);
+            
+            trident.style.transition = 'none';
+            trident.classList.remove('charging');
+            trident.src = IMG_TRIDENT_START;
+            
+            trident.style.transform = 'none';
+            setInitialPosition();
+            
+            void trident.offsetWidth; // reflow
+        }
+    </script>
+</body>
+</html>
